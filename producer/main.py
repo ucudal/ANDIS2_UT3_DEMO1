@@ -111,8 +111,9 @@ def send_rpc(size: str):
     try:
         import requests
         data = get_data(size)
+        session = requests.Session()
         for item in data:
-            requests.post(f"http://consumer:8000/receive/rpc/{size}", json=item)
+            session.post(f"http://consumer:8000/receive/rpc/{size}", json=item)
 
         return {"status": "ok", "inserted": len(data)}
     except Exception as e:
@@ -124,12 +125,12 @@ def send_messaging(size: str):
         data = get_data(size)
         connection = pika.BlockingConnection(pika.ConnectionParameters('rabbitmq'))
         channel = connection.channel()
-        channel.queue_declare(queue='integration_queue')
+        channel.queue_declare(queue=size)
         for item in data:
             channel.basic_publish(
                 exchange='',
-                routing_key='integration_queue',
-                body=json.dumps(item)
+                routing_key=size,
+                body=str(item)
             )
         connection.close()
         return {"status": "ok", "sent": len(data)}

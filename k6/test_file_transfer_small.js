@@ -3,7 +3,7 @@ import { check, sleep } from 'k6';
 
 export let options = {
   vus: 10,
-  iterations: 50,
+  iterations: 100,
 };
 
 export default function () {

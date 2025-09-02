@@ -7,19 +7,25 @@
 #   prueba en otra carpeta cuando inicia; en un contexto real esos archivos
 #   serían transferidos del productor al consumidor. La aplicación `consumer`
 #   procesa los archivos cuando se invoca el endpoint
-#   `receive/shared_db/{size}`.
+#   `receive/shared_db/{size}`. El parámetro `size` es un indicador de la
+#   cantidad de datos enviados o recibidos, small=10, medium=1000, large=100000.
 # - Shared Database: La aplicación `producer` inserta el contenido de los
-#   archivos CSV con datos en la base de datos cuando se invoca el endpoint
-#   `send/shared_database/{size}`. La aplicación `consumer` procesa esos datos
-#   cuando se invoca el endpoint `receive/shared_database/{size}`.
-
-# Crear un entorno virtual y activarlo
-python3 -m venv venv
-source venv/bin/activate
-
-# Instalar dependencias
-pip3 install -r ./producer/requirements.txt
-pip3 install -r ./consumer/requirements.txt
+#   archivos CSV con datos en la base de datos, una fila por línea del archivo,
+#   cuando se invoca el endpoint `send/shared_database/{size}`. La aplicación
+#   `consumer` procesa esos datos cuando se invoca el endpoint
+#   `receive/shared_database/{size}`. En este caso el parámetro `size` es la
+#   tabla utilizada para enviar o recibir datos, además de un indicador de la
+#   cantidad de datos enviados o recibidos.
+# - RPC: La aplicación `producer` envía el contenido de los archivos CSV a la
+#   aplicación `consumer` usando HTTP POST como RPC, una llamada por cada línea
+#   del archivo, cuando se invoca el endpoint `send/rpc/{size}`. El parámetro
+#   `size` se usa como en el caso de File Transfer.
+# - Messaging: La aplicación `producer` envía el contenido de los archivos CSV a
+#   través de una cola de mensajes en RabbitMQ, un mensaje por cada línea del
+#   archivo, cuando se invoca el endpoint `send/messaging/{size}`. La aplicación
+#   `consumer` procesa esos datos extrayéndolos de la cola de mensajes a través
+#   del endpoint `receive/messaging/{size}`. En este caso `size` es el nombre de
+#   la cola, además de un indicador de la cantidad de datos enviados o recibidos.
 
 # Crear los datos de prueba para importar a la base de datos
 python3 ./mysql/create_csvs.py
@@ -35,10 +41,7 @@ rm -rf ./temp/*
 # Levantar los contenedores
 docker compose up -d --build
 
-docker image prune -f
-
-
-# Acceder a la documentación de las API
+# Opcional: Acceder a la documentación de las API
 http://localhost:8001/docs
 http://localhost:8002/docs
 
@@ -47,9 +50,9 @@ http://localhost:8002/docs
 #################
 
 # Opcional: generar los archivos de prueba
-curl -X POST http://localhost:8001/send/shared_db/small
-curl -X POST http://localhost:8001/send/shared_db/medium
-curl -X POST http://localhost:8001/send/shared_db/large
+curl -X POST http://localhost:8001/send/file_transfer/small
+curl -X POST http://localhost:8001/send/file_transfer/medium
+curl -X POST http://localhost:8001/send/file_transfer/large
 
 # En un contexto real aquí se transferirían los archivos del productor al
 # consumidor; en este ejemplo el consumidor genera los mismos archivos CSV con
@@ -57,15 +60,16 @@ curl -X POST http://localhost:8001/send/shared_db/large
 # esos archivos serían transferidos del productor al consumidor.
 
 # Opcional: procesar los archivos de prueba
-curl -X POST http://localhost:8002/receive/shared_db/small
-curl -X POST http://localhost:8002/receive/shared_db/medium
-curl -X POST http://localhost:8002/receive/shared_db/large
+curl -X POST http://localhost:8002/receive/file_transfer/small
+curl -X POST http://localhost:8002/receive/file_transfer/medium
+curl -X POST http://localhost:8002/receive/file_transfer/large
 
 
-# Ejecutar las pruebas para simular el envío de esos archivos
-k6 --quiet run ./k6/test_shared_db_small.js > ./temp/result_shared_db_small.txt
-k6 --quiet run ./k6/test_shared_db_medium.js > ./temp/result_shared_db_medium.txt
-k6 --quiet run ./k6/test_shared_db_large.js > ./temp/result_shared_db_large.txt
+# Ejecutar las pruebas para simular el envío de esos archivos. El test `small`
+# son 10 usuarios y 100 iteraciones; los demás 1 usuario y 1 iteración.
+k6 --quiet run ./k6/test_file_transfer_small.js > ./temp/result_file_transfer_small.txt
+k6 --quiet run ./k6/test_file_transfer_medium.js > ./temp/result_file_transfer_medium.txt
+k6 --quiet run ./k6/test_file_transfer_large.js > ./temp/result_file_transfer_large.txt
 
 ###################
 # Shared Database #
@@ -73,11 +77,16 @@ k6 --quiet run ./k6/test_shared_db_large.js > ./temp/result_shared_db_large.txt
 
 # Opcional: Escribir datos en la base de datos
 curl -X POST http://localhost:8001/send/shared_db/small
+curl -X POST http://localhost:8001/send/shared_db/medium
+curl -X POST http://localhost:8001/send/shared_db/large
 
 # Opcional: Procesar los datos en la base de datos
 curl -X POST http://localhost:8002/receive/shared_db/small
+curl -X POST http://localhost:8001/send/shared_db/medium
+curl -X POST http://localhost:8001/send/shared_db/large
 
-# Ejecutar las pruebas para simular el envío de esos archivos
+# Ejecutar las pruebas para simular el envío de esos archivos a través de la
+# base de datos. Mismos usuarios e iteraciones que antes.
 k6 --quiet run ./k6/test_shared_db_small.js > ./temp/result_shared_db_small.txt
 k6 --quiet run ./k6/test_shared_db_medium.js > ./temp/result_shared_db_medium.txt
 k6 --quiet run ./k6/test_shared_db_large.js > ./temp/result_shared_db_large.txt
@@ -86,8 +95,55 @@ k6 --quiet run ./k6/test_shared_db_large.js > ./temp/result_shared_db_large.txt
 # RPC #
 #######
 
-# Opcional: Enviar datos desde `producer` a `consumer`
-curl -X POST http://localhost:8001/send/rcp/small
-curl -X POST http://localhost:8001/send/rcp/medium
-curl -X POST http://localhost:8001/send/rcp/large
+# Opcional: Enviar datos desde `producer` a `consumer` usando RPC
+curl -X POST http://localhost:8001/send/rpc/small
+curl -X POST http://localhost:8001/send/rpc/medium
+curl -X POST http://localhost:8001/send/rpc/large
 
+# Ejecutar las pruebas para simular el envío de los datos usando RPC. Al
+# comparar resultados tener en cuenta que el test llama solo a `producer` y que
+# `producer` llama a `consumer`; por eso hay la mitad de requests que en las
+# otras pruebas. Mismos usuarios e iteraciones que antes.
+k6 --quiet run ./k6/test_rpc_small.js > ./temp/result_rpc_small.txt
+k6 --quiet run ./k6/test_rpc_medium.js > ./temp/result_rpc_medium.txt
+k6 --quiet run ./k6/test_rpc_large.js > ./temp/result_rpc_large.txt
+
+#############
+# Messaging #
+#############
+
+# Opcional: enviar los datos a la cola de mensajes
+curl -X POST http://localhost:8001/send/messaging/small
+curl -X POST http://localhost:8001/send/messaging/medium
+curl -X POST http://localhost:8001/send/messaging/large
+
+# Opcional: procesar los datos desde la cola de mensajes
+curl -X POST http://localhost:8002/receive/messaging/small
+curl -X POST http://localhost:8002/receive/messaging/medium
+curl -X POST http://localhost:8002/receive/messaging/large
+
+# Ejecutar las pruebas para enviar datos a través de colas de mensajes.  Mismos
+# usuarios e iteraciones que antes.
+k6 --quiet run ./k6/test_messaging_small.js > ./temp/result_messaging_small.txt
+k6 --quiet run ./k6/test_messaging_medium.js > ./temp/result_messaging_medium.txt
+k6 --quiet run ./k6/test_messaging_large.js > ./temp/result_messaging_large.txt
+
+# Tear down
+docker compose down
+docker rmi mysql:8
+docker rmi rabbitmq:3-management
+docker rmi andis2_ut3_demo1-producer
+docker rmi andis2_ut3_demo1-consumer
+docker volume rm andis2_ut3_demo1_mysql_data
+
+################################################################################
+
+# Necesario sólo para depurar local
+
+# Crear un entorno virtual y activarlo
+python3 -m venv venv
+source venv/bin/activate
+
+# Instalar dependencias
+pip3 install -r ./producer/requirements.txt
+pip3 install -r ./consumer/requirements.txt

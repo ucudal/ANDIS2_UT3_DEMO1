@@ -109,14 +109,15 @@ async def receive_rpc(size: str, request: Request):
 
 @app.post("/receive/messaging/{size}")
 def receive_messaging(size: str):
-    # Consume los mensajes de RabbitMQ
     connection = pika.BlockingConnection(pika.ConnectionParameters('rabbitmq'))
     channel = connection.channel()
-    channel.queue_declare(queue='integration_queue')
-    method_frame, header_frame, body = channel.basic_get('integration_queue')
+    channel.queue_declare(queue=size)
+    method_frame, header_frame, body = channel.basic_get(size)
+    print(body)
     count = 0
     while method_frame:
         count += 1
-        method_frame, header_frame, body = channel.basic_get('integration_queue')
+        method_frame, header_frame, body = channel.basic_get(size)
+        print(body)
     connection.close()
     return {"received": count}

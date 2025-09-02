@@ -1,0 +1,21 @@
+import http from 'k6/http';
+import { check, sleep } from 'k6';
+
+export let options = {
+  vus: 1,
+  iterations: 1,
+};
+
+export default function () {
+  let res1 = http.post('http://localhost:8001/send/messaging/medium');
+  check(res1, {
+    'status is 200': (r) => r.status === 200,
+  });
+
+  let res2 = http.post('http://localhost:8002/receive/messaging/medium');
+  check(res2, {
+    'status is 200': (r) => r.status === 200,
+  });
+
+  sleep(1);
+}

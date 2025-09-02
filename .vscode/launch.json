@@ -14,7 +14,7 @@
                 "--reload"
             ],
             "jinja": true,
-            "cwd": "${workspaceFolder}/consumer"
+            "cwd": "${workspaceFolder}/producer"
         }
     ]
 }
