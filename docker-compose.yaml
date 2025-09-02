@@ -1,0 +1,45 @@
+services:
+  mysql:
+    image: mysql:8
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: integration
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./mysql/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./mysql/small.csv:/docker-entrypoint-initdb.d/small.csv
+      - ./mysql/medium.csv:/docker-entrypoint-initdb.d/medium.csv
+      - ./mysql/large.csv:/docker-entrypoint-initdb.d/large.csv
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+
+  producer:
+    build: ./producer
+    volumes:
+      - ./producer/data:/app/data
+    ports:
+      - "8001:8000"  # host:container
+    depends_on:
+      - mysql
+      - rabbitmq
+
+  consumer:
+    build: ./consumer
+    ports:
+      - "8002:8000"  # host:container
+    depends_on:
+      - mysql
+      - rabbitmq
+
+volumes:
+  mysql_data:
+
+networks:
+  app-network:
+    driver: bridge

@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+pymysql
+pika
+cryptography
+requests

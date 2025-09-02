@@ -1,0 +1,93 @@
+# Transferencia de datos usando diferentes mecanismos de integración. Los datos
+# pasan de una aplicación `producer` a otra `consumer`. La forma como se simula
+# la transferencia depende del mecanismo de integración:
+# - File Transfer: La aplicación `producer` genera archivos CSV con datos de
+#   prueba cada vez que se invoca el endpoint `send/shared_db/{size}`. La
+#   aplicación `consumer` genera los mismos archivos CSV con los mismos datos de
+#   prueba en otra carpeta cuando inicia; en un contexto real esos archivos
+#   serían transferidos del productor al consumidor. La aplicación `consumer`
+#   procesa los archivos cuando se invoca el endpoint
+#   `receive/shared_db/{size}`.
+# - Shared Database: La aplicación `producer` inserta el contenido de los
+#   archivos CSV con datos en la base de datos cuando se invoca el endpoint
+#   `send/shared_database/{size}`. La aplicación `consumer` procesa esos datos
+#   cuando se invoca el endpoint `receive/shared_database/{size}`.
+
+# Crear un entorno virtual y activarlo
+python3 -m venv venv
+source venv/bin/activate
+
+# Instalar dependencias
+pip3 install -r ./producer/requirements.txt
+pip3 install -r ./consumer/requirements.txt
+
+# Crear los datos de prueba para importar a la base de datos
+python3 ./mysql/create_csvs.py
+
+# Crear las carpetas de datos que serán montadas como volúmenes en los contenedores, pero borrar su contenido si lo tuviera
+md ./producer/data
+md ./consumer/data
+md ./temp
+rm -rf ./producer/data/*
+rm -rf ./consumer/data/*
+rm -rf ./temp/*
+
+# Levantar los contenedores
+docker compose up -d --build
+
+docker image prune -f
+
+
+# Acceder a la documentación de las API
+http://localhost:8001/docs
+http://localhost:8002/docs
+
+#################
+# File Transfer #
+#################
+
+# Opcional: generar los archivos de prueba
+curl -X POST http://localhost:8001/send/shared_db/small
+curl -X POST http://localhost:8001/send/shared_db/medium
+curl -X POST http://localhost:8001/send/shared_db/large
+
+# En un contexto real aquí se transferirían los archivos del productor al
+# consumidor; en este ejemplo el consumidor genera los mismos archivos CSV con
+# los mismos datos de prueba en otra carpeta cuando inicia; en un contexto real
+# esos archivos serían transferidos del productor al consumidor.
+
+# Opcional: procesar los archivos de prueba
+curl -X POST http://localhost:8002/receive/shared_db/small
+curl -X POST http://localhost:8002/receive/shared_db/medium
+curl -X POST http://localhost:8002/receive/shared_db/large
+
+
+# Ejecutar las pruebas para simular el envío de esos archivos
+k6 --quiet run ./k6/test_shared_db_small.js > ./temp/result_shared_db_small.txt
+k6 --quiet run ./k6/test_shared_db_medium.js > ./temp/result_shared_db_medium.txt
+k6 --quiet run ./k6/test_shared_db_large.js > ./temp/result_shared_db_large.txt
+
+###################
+# Shared Database #
+###################
+
+# Opcional: Escribir datos en la base de datos
+curl -X POST http://localhost:8001/send/shared_db/small
+
+# Opcional: Procesar los datos en la base de datos
+curl -X POST http://localhost:8002/receive/shared_db/small
+
+# Ejecutar las pruebas para simular el envío de esos archivos
+k6 --quiet run ./k6/test_shared_db_small.js > ./temp/result_shared_db_small.txt
+k6 --quiet run ./k6/test_shared_db_medium.js > ./temp/result_shared_db_medium.txt
+k6 --quiet run ./k6/test_shared_db_large.js > ./temp/result_shared_db_large.txt
+
+#######
+# RPC #
+#######
+
+# Opcional: Enviar datos desde `producer` a `consumer`
+curl -X POST http://localhost:8001/send/rcp/small
+curl -X POST http://localhost:8001/send/rcp/medium
+curl -X POST http://localhost:8001/send/rcp/large
+
